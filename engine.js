@@ -4,9 +4,56 @@ import {
     updateFrame, frame, Half, entitys, spelln, start
     , internal, gps, updateGamepad,pbs
 } from './sys.js';
-import { functions, getSeason, sdKey } from "./functions.js"
 import { bullet, Bullet, drawLightAuras } from "./bc.js"
 import { cfg } from "./logs/cfg.js"
+
+// =====================================================================
+// 旧 functions.js の内容（シーズンは2のみ）
+// =====================================================================
+
+/** スペル配列。boss2.js がここに push する */
+export const functions = [];
+
+/** 互換用: シーズンは常に2 */
+export function getSeason() {
+    return 2;
+}
+
+/** クリアデータ(localStorage)のキー */
+export function sdKey() {
+    return "sd2";
+}
+
+/** 機体(キャラ)選択。ローカルストレージに保存して次回以降も読み出す */
+export const CHARA_KEY = "chara";
+
+/** key は chars.js の Player が name で判定する値 */
+export const CHARAS = [
+    { key: "aya",   label: "射命丸文",       type: "戦場カメラマン型" },
+    { key: "yuugi",   label: "星熊勇儀",       type: "怪力型" },
+    { key: "kagiyama", label: "鍵山雛",         type: "特殊型" },
+    { key: "kurapi",  label: "クラウンピース", type: "スロースタート型" },
+    { key: "kirisame", label: "霧雨魔理沙",     type: "パワー型" },
+    { key: "hakurei", label: "博麗霊夢",       type: "通常型" },
+].reverse();
+
+/** 保存されている機体。未設定・不正値なら博麗霊夢 */
+export function getChara() {
+    try {
+        const v = localStorage.getItem(CHARA_KEY);
+        return CHARAS.some((c) => c.key === v) ? v : "hakurei";
+    } catch (e) {
+        return "hakurei";
+    }
+}
+
+export function setChara(key) {
+    if (!CHARAS.some((c) => c.key === key)) return;
+    try { localStorage.setItem(CHARA_KEY, key); } catch (e) {}
+}
+
+// =====================================================================
+
 let y=0;
 let my=0
 const imgl = {
@@ -116,11 +163,7 @@ start(nn)
 function rbpush() {
     cancelAnimationFrame(stat.gameId);
     // 💡 ボタンが押された「今」、画面にあるキャンバスをピンポイントで取得する
-    const activeCanvas = document.getElementById("gameCanvas");
-    if (activeCanvas) {
-        activeCanvas.remove(); // ⭕ これで確実に消えます
-    }
-
+clearAllUIExceptCanvas()
     // 💡 停止状態をリセットしてから再開
     stat.freezeLeft = 0;
     stat.freezeDone = false;
@@ -497,13 +540,6 @@ stopBtn.addEventListener("click", stopBtnPush);
 export function gameLoop() {
     if (opt) ensureStopBtnMounted();
     updateGamepad();
-    /*
-    if (stat.pfr % 60 === 0)saveToDisk(
-      "http://127.0.0.1:8080/log",  // ← これ
-      "log.txt",
-      `FPS: ${fps} | ${new Date().toLocaleTimeString()}\n`
-    )
-    */
     updateDeltaFps()
 
 if (window.Allkeys.Escape && !escPrev) {
@@ -588,16 +624,13 @@ if (fn.img) {
         const miss = players[0].zanki
 stat.nowzanki = miss
 const m = stat.maxz - stat.nowzanki
-     const ntxt = document.createElement("div");
-ntxt.textContent = " 現在の合計ミス数は、"+m+"です！"
-    if (stat.isChallenge) document.body.appendChild(ntxt)
         cancelAnimationFrame(stat.gameId);
         const txt = document.createElement("div");
         const cv = document.getElementById("gameCanvas")
         const missAmount = players[0].maxzanki - miss
-        let text = `クリアおめでとうございます！！\nミス数:${players[0].maxzanki - miss}\n\n\nクリア説明文:${fn.ct}\n合計グレイズ:${players[0].graze}`
+        let text = `クリアおめでとうございます！！\nミス数:${players[0].maxzanki - miss}\n\n\n合計グレイズ:${players[0].graze}`
         if (missAmount === 0) {
-            text = `ノーミスクリアおめでとうございます！ノーミスクリア説明文:${fn.nm}\n合計グレイズ:${players[0].graze}`
+            text = `ノーミスクリアおめでとうございます！\n合計グレイズ:${players[0].graze}`
         }
 
         txt.textContent = text
@@ -622,17 +655,12 @@ ntxt.textContent = " 現在の合計ミス数は、"+m+"です！"
 
         cancelAnimationFrame(stat.gameId);
 //リトライ系
-if (!stat.isChallenge) {
+
 if (window.Allkeys.r || window.Allkeys.Enter) rbpush()
         document.body.append(cb, rb)
         cb.addEventListener("click", cbpush);
         rb.addEventListener("click", rbpush);
         document.body.append(txt, cb, rb)
-} else {
-        document.body.appendChild(nb)
-        nb.addEventListener("click", nbpush)
-}
-        return;
     }
 if (pause&&window.Allkeys.r || pause&&window.Allkeys.Enter) {rbpush()
     escPrev=false;
@@ -644,11 +672,10 @@ pause=false
             cancelAnimationFrame(stat.gameId);
             cb.addEventListener("click", cbpush);
             rb.addEventListener("click", rbpush);
-        if (stat.isChallenge) document.body.appendChild(cb)
         }
       if(!pause)  p.update();
-        // シーズン2のみショットを撃てる(通常弾+ホーミング)
-        if (getSeason() === 2 && !pause && !frozen && !p.death && stat.pfr % 5 === 0) p.OnShot(false);
+        // 通常弾を撃つ(5フレームごと)
+        if (!pause && !frozen && !p.death && stat.pfr % 5 === 0) p.OnShot(false);
      //   if (frame % 15 === 0) p.OnShot(true);  // ホーミング
         p.draw(ctx, ondebug);
     });
@@ -736,8 +763,8 @@ if (e.hp <= 0) {
         }
     }
 
-    // シーズン2のみ：画面最上部にボス体力ゲージ(白)。幅 = canvas.w × 体力割合
-    if (getSeason() === 2 && stat.entity && Number.isFinite(stat.entity.maxhp)) {
+    // 画面最上部にボス体力ゲージ(白)。幅 = canvas.w × 体力割合
+    if (stat.entity && Number.isFinite(stat.entity.maxhp)) {
         const ratio = Math.max(0, stat.entity.hp) / stat.entity.maxhp;
         ctx.save();
         ctx.fillStyle = "white";
@@ -850,30 +877,6 @@ export function drawFps(ctx) {
     ctx.font = "16px monospace";
 ctx.fillText(`Graze: ${players[0].graze}`, 10, 60)
     ctx.restore();
-}
-
-export function cf() {
-clearMainUI()
-    const dat = {
-        zan:5,
-number:[30,3,2],
-ctxt:"あ"
-    }
-stat.nowzanki = dat.zan;
-stat.maxz = dat.zan;
-stat.numbers = dat.number;
-stat.nownumber = 0;
-stat.timeQueue = [];
-stat.timeOverride = null;
-stat.ntxt = "";
-stat.rushId = null;
-stat.freezeLeft = 0;
-stat.freezeDone = false;
-const n = (dat.number[0] -1)
-console.log(n)
-stat.ctxt = dat.ctxt
-stat.isChallenge = true;
-start(n)
 }
 // 💡セレクタベースでメインUI（index.html由来の要素）を一括削除する関数
 export function clearMainUI() {

@@ -6,7 +6,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>東方弾幕録-v1.0.0</title>
+    <title>東方弾幕録</title>
     <style>
         canvas {
             image-rendering: -moz-crisp-edges;
@@ -128,28 +128,6 @@
             background: #444;
         }
 
-        /* 「ランダム」ボタン（最新ボタンの隣に固定表示） */
-        #randomBtn {
-            position: fixed !important;
-            top: 8px !important;
-            right: 76px !important;
-            left: auto !important;
-            bottom: auto !important;
-            margin: 0 !important;
-            transform: none !important;
-            z-index: 999 !important;
-            background: #333;
-            color: #fff;
-            border: 1px solid #888;
-            border-radius: 4px;
-            padding: 6px 10px;
-            font-size: 13px;
-            cursor: pointer;
-        }
-        #randomBtn:hover {
-            background: #444;
-        }
-
         /* ロゴ画像 */
         #logoImg {
             position: fixed !important;
@@ -170,33 +148,11 @@
             opacity: 0;
         }
 
-        /* 左上の「シーズン」ボタン */
-        #seasonBtn {
-            position: fixed !important;
-            top: 8px !important;
-            left: 8px !important;
-            right: auto !important;
-            bottom: auto !important;
-            margin: 0 !important;
-            transform: none !important;
-            z-index: 999 !important;
-            background: #333;
-            color: #fff;
-            border: 1px solid #888;
-            border-radius: 4px;
-            padding: 6px 10px;
-            font-size: 13px;
-            cursor: pointer;
-        }
-        #seasonBtn:hover {
-            background: #444;
-        }
-
-        /* 「シーズン」ボタンの右隣の「機体」ボタン */
+        /* 左上の「機体」ボタン */
         #charaBtn {
             position: fixed !important;
             top: 8px !important;
-            left: 92px !important;
+            left: 8px !important;
             right: auto !important;
             bottom: auto !important;
             margin: 0 !important;
@@ -234,8 +190,8 @@
             margin-top: 4px;
         }
 
-        /* シーズン選択モーダル */
-        #seasonOverlay, #charaOverlay {
+        /* 機体選択モーダル */
+        #charaOverlay {
             position: fixed;
             inset: 0;
             background: rgba(0,0,0,0.75);
@@ -244,10 +200,10 @@
             align-items: center;
             justify-content: center;
         }
-        #seasonOverlay.open, #charaOverlay.open {
+        #charaOverlay.open {
             display: flex;
         }
-        #seasonPanel, #charaPanel {
+        #charaPanel {
             background: #1a1a1a;
             border: 2px solid #888;
             border-radius: 8px;
@@ -256,7 +212,7 @@
             flex-direction: column;
             overflow: hidden;
         }
-        #seasonHeader, #charaHeader {
+        #charaHeader {
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -264,11 +220,11 @@
             border-bottom: 1px solid #555;
             background: #222;
         }
-        #seasonHeader span, #charaHeader span {
+        #charaHeader span {
             font-weight: bold;
             font-size: 15px;
         }
-        #seasonCloseBtn, #charaCloseBtn {
+        #charaCloseBtn {
             background: #444;
             color: #fff;
             border: 1px solid #888;
@@ -276,28 +232,8 @@
             padding: 4px 10px;
             cursor: pointer;
         }
-        #seasonCloseBtn:hover, #charaCloseBtn:hover {
+        #charaCloseBtn:hover {
             background: #555;
-        }
-        .seasonRow {
-            padding: 14px 16px;
-            border-bottom: 1px solid #333;
-            cursor: pointer;
-            text-align: left;
-            font-size: 15px;
-        }
-        .seasonRow:hover {
-            background: #2a2a2a;
-        }
-        .seasonRow.current {
-            background: #2a3a2a;
-            color: #8f8;
-        }
-        .seasonRow small {
-            display: block;
-            color: #999;
-            font-size: 12px;
-            margin-top: 4px;
         }
 
         /* スペル一覧モーダル */
@@ -378,8 +314,14 @@
             flex-shrink: 0;
         }
         .spellRow .spellName {
-            flex: 1;
             font-size: 14px;
+        }
+        /* 名前の右に表示する挑戦数 */
+        .spellRow .spellTries {
+            flex: 1;
+            font-size: 12px;
+            color: #9ab;
+            white-space: nowrap;
         }
         .spellRow .spellMarkIcon {
             width: 20px;
@@ -393,17 +335,13 @@
 <body>
     <script type="module">
         import { start } from './sys.js';
-        import { stat } from "./engine.js";
-        import { functions, getSeason, setSeason, sdKey, bossModulePaths, CHARAS, getChara, setChara } from "./functions.js";
+        import { stat, functions, sdKey, CHARAS, getChara, setChara } from "./engine.js";
 
-        // 保存されているシーズンに応じて bossOld.js(シーズン-1) / boss0.js(シーズン0) / boss.js(シーズン1) / boss2.js(シーズン2) を読み込む。
-        // 読み込まれたファイルが共有配列 functions にスペルを push する。
-        {
-            let loaded = false, lastErr;
-            for (const path of bossModulePaths()) {
-                try { await import(path); loaded = true; break; } catch (e) { lastErr = e; }
-            }
-            if (!loaded) console.error("bossファイルの読み込みに失敗しました:", lastErr);
+        // boss2.js を読み込む。読み込まれたファイルが共有配列 functions にスペルを push する。
+        try {
+            await import("./boss2.js");
+        } catch (e) {
+            console.error("boss2.jsの読み込みに失敗しました:", e);
         }
 
         // UI要素の生成と配置
@@ -438,19 +376,8 @@
         latestBtn.type = "button";
         latestBtn.textContent = "最新";
 
-        // 右上の「ランダム」ボタン
-        const randomBtn = document.createElement('button');
-        randomBtn.id = "randomBtn";
-        randomBtn.type = "button";
-        randomBtn.textContent = "ランダム";
 
-        // 左上の「シーズン」ボタン
-        const seasonBtn = document.createElement('button');
-        seasonBtn.id = "seasonBtn";
-        seasonBtn.type = "button";
-        seasonBtn.textContent = "シーズン";
-
-        // 「シーズン」の右隣の「機体」ボタン
+        // 左上の「機体」ボタン
         const charaBtn = document.createElement('button');
         charaBtn.id = "charaBtn";
         charaBtn.type = "button";
@@ -462,67 +389,6 @@
         logoImg.src = "./assets/logo.png";
         logoImg.alt = "ロゴ";
 
-        // シーズン選択モーダル
-        const seasonOverlay = document.createElement('div');
-        seasonOverlay.id = "seasonOverlay";
-
-        const seasonPanel = document.createElement('div');
-        seasonPanel.id = "seasonPanel";
-
-        const seasonHeader = document.createElement('div');
-        seasonHeader.id = "seasonHeader";
-
-        const seasonTitle = document.createElement('span');
-        seasonTitle.textContent = "シーズン選択";
-
-        const seasonCloseBtn = document.createElement('button');
-        seasonCloseBtn.id = "seasonCloseBtn";
-        seasonCloseBtn.type = "button";
-        seasonCloseBtn.textContent = "閉じる";
-
-        seasonHeader.append(seasonTitle, seasonCloseBtn);
-
-        const seasonBody = document.createElement('div');
-        seasonBody.id = "seasonBody";
-
-        const seasonDefs = [
-            { n: -1, label: "シーズン-1", note: "bossOld.js のスペル" },
-            { n: 0, label: "シーズン0", note: "boss0.js のスペル" },
-            { n: 1, label: "シーズン1", note: "ボスは無敵・ショットなし" },
-            { n: 2, label: "シーズン2", note: "ボスに体力あり・ショットあり" },
-        ];
-        seasonDefs.forEach((def) => {
-            const row = document.createElement('div');
-            row.className = "seasonRow" + (getSeason() === def.n ? " current" : "");
-            row.textContent = def.label + (getSeason() === def.n ? "（選択中）" : "");
-            const note = document.createElement('small');
-            note.textContent = def.note;
-            row.append(note);
-            row.addEventListener("click", () => {
-                if (getSeason() === def.n) { closeSeason(); return; }
-                // 選んだシーズンをローカルストレージに保存し、読み込み直して反映
-                setSeason(def.n);
-                location.reload();
-            });
-            seasonBody.append(row);
-        });
-
-        seasonPanel.append(seasonHeader, seasonBody);
-        seasonOverlay.append(seasonPanel);
-
-        function openSeason() {
-            seasonOverlay.classList.add("open");
-            logoImg.classList.add("hidden");
-        }
-        function closeSeason() {
-            seasonOverlay.classList.remove("open");
-            logoImg.classList.remove("hidden");
-        }
-        seasonBtn.addEventListener("click", openSeason);
-        seasonCloseBtn.addEventListener("click", closeSeason);
-        seasonOverlay.addEventListener("click", (e) => {
-            if (e.target === seasonOverlay) closeSeason();
-        });
 
         // 機体選択モーダル
         const charaOverlay = document.createElement('div');
@@ -629,25 +495,27 @@
         topImages.append(img64, img16);
 
         mainUiWrap.append(input, listOpenBtn);
-        document.body.append(topImages, latestBtn, randomBtn, seasonBtn, charaBtn, logoImg, mainUiWrap, button, div, sp, spellListOverlay, seasonOverlay, charaOverlay);
+        document.body.append(topImages, latestBtn, charaBtn, logoImg, mainUiWrap, button, div, sp, spellListOverlay, charaOverlay);
 
-        // 指定スペル番号(0始まり)でクリア状況を取得するヘルパー（シーズンごとに別データ）
+        // 指定スペル番号(0始まり)でクリア状況・挑戦数を取得するヘルパー
         function getClearInfo(index0) {
             const storageData = localStorage.getItem(sdKey());
-            if (!storageData) return { clear: false, noMiss: false };
+            if (!storageData) return { clear: false, noMiss: false, amount: 0, gets: 0 };
             try {
                 const parsed = JSON.parse(storageData);
                 const clg = parsed ? parsed[index0] : null;
-                const clear = (clg?.gets ?? 0) > 0;
+                const gets = clg?.gets ?? 0;
+                const clear = gets > 0;
                 const noMiss = (clg?.nm ?? false) && clear;
-                return { clear, noMiss };
+                const amount = clg?.amount ?? 0;
+                return { clear, noMiss, amount, gets };
             } catch (e) {
                 console.error("Storage parse error:", e);
-                return { clear: false, noMiss: false };
+                return { clear: false, noMiss: false, amount: 0, gets: 0 };
             }
         }
 
-        // スペル一覧を描画（番号順、クリア/ノーミス状況付き）
+        // スペル一覧を描画（番号順、クリア/ノーミス状況・挑戦数付き）
         function renderSpellList() {
             spellListBody.textContent = "";
 
@@ -657,9 +525,6 @@
                 const row = document.createElement('div');
                 row.className = "spellRow";
 
-                const num = document.createElement('span');
-                num.className = "spellNum";
-                num.textContent = String(i + 1);
 
                 const difKey = (fn.dif ?? "e").toLowerCase();
 
@@ -670,11 +535,17 @@
 
                 const name = document.createElement('span');
                 name.className = "spellName";
-                name.textContent = fn.name ?? "無名";
+                name.textContent = "スペル"+String(i+1)
+
+                const { clear, noMiss, amount, gets } = getClearInfo(i);
+
+                // 名前の右に「挑戦数/クリア数」を表示
+                const tries = document.createElement('span');
+                tries.className = "spellTries";
+                tries.textContent = gets + "/" + amount
 
                 const markIcon = document.createElement('img');
                 markIcon.className = "spellMarkIcon";
-                const { clear, noMiss } = getClearInfo(i);
                 if (noMiss) {
                     markIcon.src = "assets/nc.png";
                     markIcon.alt = "ノーミスクリア";
@@ -687,7 +558,7 @@
                     markIcon.style.visibility = "hidden";
                 }
 
-                row.append(num, difIcon, name, markIcon);
+                row.append(difIcon, name, tries, markIcon);
 
                 // クリックで即ゲーム開始
                 row.addEventListener("click", () => {
@@ -727,10 +598,7 @@
             sp.remove();
             topImages.remove();
             spellListOverlay.remove();
-            seasonOverlay.remove();
             latestBtn.remove();
-            randomBtn.remove();
-            seasonBtn.remove();
             charaBtn.remove();
             charaOverlay.remove();
             logoImg.remove();
@@ -758,26 +626,7 @@
             div.textContent = "プレイ可能なスペルカードが見つかりませんでした。";
         }
 
-        // ランダムボタン：有効なスペルから1つを無作為に即プレイ
-        function playRandomSpell() {
-            const validIndexes = [];
-            for (let i = 0; i < functions.length; i++) {
-                if (functions[i]) validIndexes.push(i);
-            }
-
-            if (validIndexes.length === 0) {
-                div.style.backgroundColor = "white";
-                div.style.color = "#D40014";
-                div.textContent = "プレイ可能なスペルカードが見つかりませんでした。";
-                return;
-            }
-
-            const pick = validIndexes[Math.floor(Math.random() * validIndexes.length)];
-            startSpell(pick);
-        }
-
         latestBtn.addEventListener("click", playLatestSpell);
-        randomBtn.addEventListener("click", playRandomSpell);
 
         // ボタンクリック時の処理（バリデーションとゲーム開始）
         function buttonPush() {

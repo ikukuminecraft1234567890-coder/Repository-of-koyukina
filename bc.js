@@ -94,7 +94,7 @@ function loadLightAs(color) {
     return key;
 }
 
-/** 弾typeに必要な画像を全部ロード開始(constructor / setter / scolor / CC 共通) */
+/** 弾typeに必要な画像を全部ロード開始(constructor / setter / scolor / stype / CC 共通) */
 function preload(type, color) {
     if (type === "light") return; // light は画像不要(canvas APIのみ)。as:true の画像は loadLightAs で別途ロード
     if (ANIM_TYPES[type]) return loadAnimFrames(type);
@@ -330,6 +330,32 @@ export class Bullet {
         if (this.type === "light" && this.as) loadLightAs(c);
     }
 
+    /** 弾の種類(type)を変更。scolor の type 版。timer や位置には触らない */
+    stype(t) {
+        const wasLaser = isLaserType(this.type);
+        const isLaser = isLaserType(t);
+
+        this.type = t;
+        // fire/curse は色固定(setter と同じ挙動)
+        if (ANIM_TYPES[t]) this.color = ANIM_TYPES[t].color;
+        this.imgKey = `${t}-${this.color}`;
+        this.cachedImg = null;
+
+        // laser <-> 通常弾 で h の扱いが変わる
+        if (isLaser) this.h = 999;
+        else if (wasLaser) this.h = this.w;
+
+        // 予告線の演出状態をリセット(laserに切り替えた時に最初から始める)
+        if (isLaser && !wasLaser) {
+            this.waitAlpha = 0;
+            this.colorFactor = 0;
+        }
+
+        preload(t, this.color);
+        if (t === "light" && this.as) loadLightAs(this.color);
+        return this;
+    }
+
     /** OP(スポーン強調)演出をもう一度発動。timerには触らない */
     spawn() {
         this.opTimer = 0;
@@ -459,7 +485,7 @@ export class Bullet {
         } else if (ANIM_TYPES[this.type]) {
             const idx = Math.floor(this.timer / ANIM_FRAME_INTERVAL) % ANIM_FRAME_COUNT + 1;
             key = `${this.type}-${ANIM_TYPES[this.type].color}-${idx}`;
-        } else if (this.type === "star2") {
+        } else if (this.type === "star2" || this.type==="star") {
             opt.spin = this.timer*0.05
         }
 

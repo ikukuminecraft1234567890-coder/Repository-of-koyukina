@@ -57,8 +57,7 @@ export const pbs = []
 export function pbpush(b) {pbs.push(b)}
 let lastTouchX = 0
 let lastTouchY = 0
-import { functions, sdKey } from "./functions.js"
-import { nsnew, rpfr, setent, stat } from "./engine.js"
+import { nsnew, rpfr, setent, stat,functions, sdKey } from "./engine.js"
 
 export function start(index, bool,max,nowz) {
     players.forEach(e => e.remove());

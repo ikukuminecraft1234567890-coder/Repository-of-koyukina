@@ -5,8 +5,7 @@ import {
 } from './sys.js';
 export const ondebug = true;
 import { bullet, Bullet } from "./bc.js"
-import { stat, gameLoop } from "./engine.js"
-import { functions, getSeason, getChara } from "./functions.js"
+import { stat, gameLoop,functions, getSeason, getChara } from "./engine.js"
 
 /**
  * 指定したフレーム数またはミリ秒が経過した後に、一度だけ関数を実行する
@@ -772,65 +771,115 @@ export function way(fn, {
     x = 0,
     y = 0,
     length = 0,
-    isEx = false,
+    isEx = false,   // 外側ほど角度を寄せる/広げるカーブ
+    ex = false,     // true: wayEx モード(中心基準の対称配置・sx/sy自動算出)
     oneside = false,
     angle = 0,
     spreadDeg = 90,
     lock = null,
     rad = true,
-    sx = 0,   // 追加: 1発ごとにxをずらす量
-    sy = 0,   // 追加: 1発ごとにyをずらす量
+    sx = null,      // null: 通常モードは0、exモードは自動算出
+    sy = null,
+    sSpread = 0,    // exモードで sx/sy 自動時、外側の弾ほど発射位置の広がりを強める
+    s = false,      // true: 中心から左右交互の発射順
+    sr = false,     // s/exモードで、ずらしの左右符号を逆転
     custom = null
 } = {}, rl = []) {
-    // radがtrueなら、angleとlockをラジアン→度数に変換して以降は度数で統一して扱う
     const angleDeg = rad ? angle * 180 / Math.PI : angle;
     const lockDeg = (lock !== null && rad) ? lock * 180 / Math.PI : lock;
+    const angleRad = dtr(angleDeg);
+
+    // exモードの自動オフセット: angle に垂直な向き
+    const autoSx = Math.cos(angleRad + Math.PI / 2);
+    const autoSy = Math.sin(angleRad + Math.PI / 2);
+
+    const center = (count - 1) / 2;
+
+    // s:true の発射順(位置インデックス p の並び)
+    let order = null;
+    if (s) {
+        order = [];
+        if (count % 2 === 1) {
+            order.push(center);
+            for (let k = 1; k <= center; k++) order.push(center - k, center + k);
+        } else {
+            const l = count / 2 - 1;
+            for (let k = 0; k <= l; k++) order.push(l - k, l + 1 + k);
+        }
+    }
 
     for (let i = 0; i < count; i++) {
-        let deg;
+        const p = s ? order[i] : i;
 
+        // 位置を -1(左端)〜1(右端) に正規化
+        let localT = count > 1 ? p / (count - 1) : 0.5;
+        if (oneside === "left") {
+            localT = count > 1 ? (p / (count - 1)) * 0.5 : 0;
+        } else if (oneside === "right") {
+            localT = count > 1 ? 0.5 + (p / (count - 1)) * 0.5 : 1;
+        }
+        const n = (localT - 0.5) * 2;
+
+        let deg;
         if (lockDeg !== null) {
             deg = normal(lockDeg, -180, 180);
         } else {
-            let localT = count > 1 ? i / (count - 1) : 0.5;
-
-            if (oneside === "left") {
-                localT = count > 1 ? (i / (count - 1)) * 0.5 : 0;
-            } else if (oneside === "right") {
-                localT = count > 1 ? 0.5 + (i / (count - 1)) * 0.5 : 1;
-            }
-
-            let offsetT = localT - 0.5;
-
+            let t = n;
             if (isEx) {
-                const sign = offsetT < 0 ? -1 : 1;
-                const progress = i / Math.max(1, count - 1);
-                const exFactor = Math.pow(Math.abs(offsetT) * 2, 1 + progress);
-                offsetT = sign * exFactor * 0.5;
+                const sign = n < 0 ? -1 : 1;
+                // exモード: 中心からの距離で対称 / 通常: 従来どおり位置の進み具合
+                const progress = ex ? Math.abs(n) : p / Math.max(1, count - 1);
+                t = sign * Math.pow(Math.abs(n), 1 + progress);
             }
-
-            deg = normal(angleDeg + offsetT * spreadDeg, -180, 180);
+            deg = normal(angleDeg + t * (spreadDeg / 2), -180, 180);
         }
 
         const radVal = dtr(deg);
 
-        // 発射元座標自体をi発目ごとにsx,syでずらす
-        const originX = x + sx * i;
-        const originY = y + sy * i;
+        // 発射元のずらし
+        let useSx, useSy, shiftX, shiftY;
+        if (ex) {
+            useSx = sx !== null ? sx : autoSx * (1 + Math.abs(n) * sSpread);
+            useSy = sy !== null ? sy : autoSy * (1 + Math.abs(n) * sSpread);
+            const rel = n * (count - 1) / 2;
+            const f = sr ? -1 : 1;
+            shiftX = useSx * rel * f;
+            shiftY = useSy * rel * f;
+        } else {
+            useSx = sx ?? 0;
+            useSy = sy ?? 0;
+            if (s) {
+                const rel = (p - center) * (sr ? -1 : 1);
+                shiftX = useSx * rel;
+                shiftY = useSy * rel;
+            } else {
+                shiftX = useSx * i;
+                shiftY = useSy * i;
+            }
+        }
+
+        const originX = x + shiftX;
+        const originY = y + shiftY;
 
         const ev = {
-            i,
+            i,          // 発射順(s:true なら中心から外へ)
+            p,          // 位置インデックス(左端が0)
+            n,          // 位置(-1〜1)。旧wayExのoffsetT
+            offsetT: n,
             count,
             angle: angleDeg,
             deg,
             rad: radVal,
             spreadDeg,
             isEx,
+            ex,
             oneside,
             lock: lockDeg,
             length,
-            sx,
-            sy,
+            sx: useSx,
+            sy: useSy,
+            s,
+            sr,
             x: originX + Math.cos(radVal) * length,
             y: originY + Math.sin(radVal) * length,
             dx: Math.cos(radVal) * length,
@@ -845,79 +894,10 @@ export function way(fn, {
 
     return rl;
 }
-export function wayEx(fn, {
-    count = 9,
-    x = 0,
-    y = 0,
-    length = 0,
-    isEx = false,
-    angle = 0,
-    spreadDeg = 90,
-    rad = true,
-    sx = null,   // nullなら自動算出（angle方向に自然に広がる量）
-    sy = null,   // nullなら自動算出
-    sSpread = 0, // sx/syの自動算出時、左右の発ほど広がりを強める係数（0で全弾均一）
-    custom = null
-} = {}, rl = []) {
-    // radがtrueなら、angleを度数に変換して以降は度数で統一
-    const angleDeg = rad ? angle * 180 / Math.PI : angle;
-    const angleRad = dtr(angleDeg);
 
-    // sx, syの自動デフォルト: angle方向に垂直な向きへ少しずつ広がる自然な並び
-    // （指定が無ければ「扇状に並ぶ横方向オフセット」をangleから逆算する）
-    const autoSx = Math.cos(angleRad + Math.PI / 2);
-    const autoSy = Math.sin(angleRad + Math.PI / 2);
-
-    // 中央 index（奇数なら中心、偶数ならcenterはi=(count-1)/2の小数で左右均等）
-    const center = (count - 1) / 2;
-
-    for (let i = 0; i < count; i++) {
-        // 中心からの相対位置（-center 〜 +center）を -1〜1 に正規化
-        const offsetT = center === 0 ? 0 : (i - center) / center;
-
-        let t = offsetT;
-        if (isEx) {
-            const sign = t < 0 ? -1 : 1;
-            const progress = Math.abs(offsetT); // 中心からの距離が大きいほど強める
-            t = sign * Math.pow(Math.abs(offsetT), 1 + progress);
-        }
-
-        const deg = normal(angleDeg + t * (spreadDeg / 2), -180, 180);
-        const radVal = dtr(deg);
-
-        // sx, syが未指定なら自動値を使う。sSpreadで中心からの距離に応じて広げる
-        const useSx = sx !== null ? sx : autoSx * (1 + Math.abs(offsetT) * sSpread);
-        const useSy = sy !== null ? sy : autoSy * (1 + Math.abs(offsetT) * sSpread);
-
-        // 発射元座標を中心からoffsetTに応じてずらす
-        const originX = x + useSx * offsetT * (count - 1) / 2;
-        const originY = y + useSy * offsetT * (count - 1) / 2;
-
-        const ev = {
-            i,
-            count,
-            angle: angleDeg,
-            deg,
-            rad: radVal,
-            spreadDeg,
-            isEx,
-            length,
-            sx: useSx,
-            sy: useSy,
-            offsetT,
-            x: originX + Math.cos(radVal) * length,
-            y: originY + Math.sin(radVal) * length,
-            dx: Math.cos(radVal) * length,
-            dy: Math.sin(radVal) * length,
-            custom,
-            rl
-        };
-
-        rl.push(ev);
-        fn(ev);
-    }
-
-    return rl;
+// 旧コード互換: wayEx は way の ex モードへの薄いラッパー(既定 count は従来どおり9)
+export function wayEx(fn, opts = {}, rl = []) {
+    return way(fn, { count: 9, ...opts, ex: true }, rl);
 }
 export function select(arr) {
     return arr[Math.floor(Math.random()*arr.length)]
@@ -1053,7 +1033,8 @@ export function formula(fn, {
 export function time(n=Infinity,v=stat.pfr,init=1) {
     return Math.floor(v) % Math.floor(n) === 0 || v === init || n === 0
 }
-export function setup(a) {
+export function setup(a) { 
+prReset(4630)
   a.prop.bool2 = false;
   a.prop.s = 0;
   a.prop.a = 0;
@@ -1169,4 +1150,184 @@ export function clamp(...args) {
         x: Math.min(Math.max(pos.x, 0 + rx), canvas.w + rx),
         y: Math.min(Math.max(pos.y, 0 + ry), canvas.h + ry),
     };
+}
+/**
+ * 編み込み状の配置を生成し、各点でコールバックを実行する
+ *
+ * @param {Function} fn - 各点で呼ばれるコールバック
+ * @param {Object} opts
+ * @param {number} [opts.x=Half.x] - 中心X座標
+ * @param {number} [opts.y=Half.y] - 中心Y座標
+ * @param {number} [opts.arms=4] - 腕の数
+ * @param {number} [opts.count=100] - 1腕あたりの点の数
+ * @param {number} [opts.turns=2] - 回転数
+ * @param {number} [opts.radius=100] - 基本半径
+ * @param {number} [opts.wave=45] - 半径の振幅
+ * @param {string} [opts.color="red"] - 弾の色
+ * @param {number} [opts.size=6] - 弾のサイズ
+ * @param {number} [opts.speed=0] - 弾の速度
+ * @param {*} [opts.custom=null] - 任意の追加データ
+ * @returns {Array} rl - 生成された配置情報
+ */
+export function braid(
+    fn,
+    {
+        x = Half.x,
+        y = Half.y,
+        arms = 4,
+        count = 100,
+        turns = 2,
+        radius = 100,
+        wave = 45,
+        color = "red",
+        size = 6,
+        speed = 0,
+        custom = null
+    } = {},
+    rl = []
+) {
+    for (let arm = 0; arm < arms; arm++) {
+        const phase = arm * Math.PI * 2 / arms;
+
+        for (let i = 0; i < count; i++) {
+            const t = i / count * Math.PI * 2 * turns;
+
+            // 半径を周期的に変化させる
+            const r = radius + wave * Math.sin(2 * t + phase);
+
+            const px = x + r * Math.cos(t + phase);
+            const py = y + r * Math.sin(t + phase);
+
+            // 少し先の点から接線方向を求める
+            const t2 = t + 0.001;
+            const r2 = radius + wave * Math.sin(2 * t2 + phase);
+
+            const nx = x + r2 * Math.cos(t2 + phase);
+            const ny = y + r2 * Math.sin(t2 + phase);
+
+            const angle = Math.atan2(ny - py, nx - px);
+
+            const ev = {
+                x: px,
+                y: py,
+                dx: px - x,
+                dy: py - y,
+                angle,
+                deg: angle * 180 / Math.PI,
+                rad: angle,
+                r,
+                arm,
+                arms,
+                i,
+                count,
+                t,
+                phase,
+                turns,
+                radius,
+                wave,
+                color,
+                size,
+                speed,
+                custom,
+                rl
+            };
+
+            rl.push(ev);
+            fn(ev);
+        }
+    }
+
+    return rl;
+}
+/**
+ * 渦巻きの腕(風車型)を配置する
+ * 中心から r0→r1 へ広がりながら turns 回転する腕を arms 本出す
+ * @param {number} [opts.arms=4] 腕の本数
+ * @param {number} [opts.count=40] 1本あたりの弾数
+ * @param {number} [opts.turns=0.75] 腕が何回転するか
+ * @param {number} [opts.r0=10] 内側の半径
+ * @param {number} [opts.r1=250] 外側の半径
+ * @param {number} [opts.startDeg=0] 全体の回転
+ * @param {number} [opts.strands=1] 縄の本数(2以上で縄っぽく並ぶ)
+ * @param {number} [opts.amp=0] 縄の幅(垂直方向のオフセット量)
+ * @param {number} [opts.twist=0] 弾の向きを接線からずらす角度(度)。縄の"斜め"感
+ * ev.deg = 接線方向(度) / ev.rad = ラジアン / ev.out = 外向き方向(度)
+ */
+export function swirl(fn, {
+    x = Half.x, y = Half.y,
+    arms = 4, count = 40, turns = 0.75,
+    r0 = 10, r1 = 250, startDeg = 0,
+    strands = 1, amp = 0, twist = 0,
+    custom = null
+} = {}, rl = []) {
+    const pos = (arm, t) => {
+        const th = dtr(startDeg + arm * 360 / arms + t * turns * 360);
+        const r = r0 + (r1 - r0) * t;
+        return { px: Math.cos(th) * r, py: Math.sin(th) * r, th };
+    };
+
+    for (let arm = 0; arm < arms; arm++) {
+        for (let i = 0; i < count; i++) {
+            const t = count > 1 ? i / (count - 1) : 0;
+            const a = pos(arm, t);
+            const b = pos(arm, Math.min(1, t + 0.001));
+            const c = pos(arm, Math.max(0, t - 0.001));
+
+            // 接線方向
+            const tan = Math.atan2(b.py - c.py, b.px - c.px);
+            const nx = Math.cos(tan + Math.PI / 2);
+            const ny = Math.sin(tan + Math.PI / 2);
+
+            for (let s = 0; s < strands; s++) {
+                // 縄: 各ストランドが位相をずらしながら左右に振れる
+                const phase = (s / strands) * Math.PI * 2;
+                const off = amp * Math.sin(i * 0.6 + phase);
+
+                const ev = {
+                    x: x + a.px + nx * off,
+                    y: y + a.py + ny * off,
+                    dx: a.px + nx * off,
+                    dy: a.py + ny * off,
+                    rad: tan + dtr(twist),
+                    deg: normal(tan * 180 / Math.PI + twist, -180, 180),
+                    out: normal(a.th * 180 / Math.PI, -180, 180),
+                    arm, arms, i, count, t, strand: s, custom, rl
+                };
+                rl.push(ev);
+                fn(ev);
+            }
+        }
+    }
+    return rl;
+}
+/**
+ * 自機狙い + シード乱数のブレ(ラジアンを返す)
+ * pr(x, y, a, b, seed)  /  pr(this, a, b, seed)
+ * = pf(x, y) + dtr(seeds[seed].random(a, b))
+ * 最初の引数がオブジェクトなら this と判断し、x,y は obj.x, obj.y。以降の引数は1つ前にずれる
+ * seed は seeds の添字(数値)。Seed インスタンスを直接渡してもOK
+ */
+// pr() 専用のシード(1本の流れを共有)。毎フレーム呼んでも同じ値にならないよう、呼ぶたびに進む
+const prSeed = new Seed(12345, false);
+
+/** pr 専用シードをリセット(スペル開始時などに呼ぶと再現性が出る)。v 省略なら現在の pfr 基準 */
+export function prReset(v) {
+    prSeed.s = (v === undefined ? stat.pfr : v) >>> 0 || 1;
+}
+
+/**
+ * 自機狙い + 専用シード乱数のブレ(ラジアンを返す)
+ * pr(x, y, a, b)  /  pr(this, a, b)
+ * = pf(x, y) + dtr(random(a, b))
+ * 最初の引数がオブジェクトなら this と判断し、x,y は obj.x, obj.y。以降の引数は1つ前にずれる
+ */
+export function pr(...args) {
+    let x, y, i;
+    if (typeof args[0] === "object" && args[0] !== null) {
+        x = args[0].x; y = args[0].y; i = 1;
+    } else {
+        x = args[0]; y = args[1]; i = 2;
+    }
+    const [a = -90, b = 90] = args.slice(i);
+    return pf(x, y) + dtr(prSeed.random(a, b));
 }
