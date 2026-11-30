@@ -535,7 +535,7 @@
 
                 const name = document.createElement('span');
                 name.className = "spellName";
-                name.textContent = "スペル"+String(i+1)
+                name.textContent = fn.name??"スペル"+String(i+1)
 
                 const { clear, noMiss, amount, gets } = getClearInfo(i);
 

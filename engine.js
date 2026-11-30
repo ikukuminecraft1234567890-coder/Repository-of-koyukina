@@ -85,6 +85,7 @@ export const stat = {
     nowzanki:0,
     numbers:[],
     nownumber:0,
+    clearbool:false,
     maxz:0,
     ctxt:"",
     // 💡弾幕ラッシュ用追加フィールド
@@ -620,7 +621,8 @@ if (fn.img) {
     if (timeUp && !stat.freezeDone && stat.freezeLeft === 0) {
         stat.freezeLeft = FREEZE_FRAMES;
     }
-    if (timeUp && stat.freezeDone) {clearAllUI()
+    if (timeUp && stat.freezeDone&&!stat.clearbool) {clearAllUI()
+stat.clearbool=true
         const miss = players[0].zanki
 stat.nowzanki = miss
 const m = stat.maxz - stat.nowzanki
@@ -628,9 +630,9 @@ const m = stat.maxz - stat.nowzanki
         const txt = document.createElement("div");
         const cv = document.getElementById("gameCanvas")
         const missAmount = players[0].maxzanki - miss
-        let text = `クリアおめでとうございます！！\nミス数:${players[0].maxzanki - miss}\n\n\n合計グレイズ:${players[0].graze}`
+        let text = `スペル${spelln+1}のクリアおめでとうございます！！\nミス数:${players[0].maxzanki - miss}\n\n\n合計グレイズ:${players[0].graze}`
         if (missAmount === 0) {
-            text = `ノーミスクリアおめでとうございます！\n合計グレイズ:${players[0].graze}`
+            text = `スペル${spelln+1}のノーミスクリアおめでとうございます！\n合計グレイズ:${players[0].graze}`
         }
 
         txt.textContent = text

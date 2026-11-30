@@ -60,6 +60,7 @@ let lastTouchY = 0
 import { nsnew, rpfr, setent, stat,functions, sdKey } from "./engine.js"
 
 export function start(index, bool,max,nowz) {
+stat.clearbool=false;
     players.forEach(e => e.remove());
 rpfr()
     entitys.length = 0;

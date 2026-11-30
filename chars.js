@@ -10,7 +10,7 @@ import { cfg } from "./logs/cfg.js"
 
 // ===== グレイズ設定 =====
 // グレイズ範囲 = 当たり判定半径 × multi
-const multi = 21.5;
+const multi = 21.5/2;
 
 // ===== グレイズ音 =====
 let audioCtx = null;
@@ -63,6 +63,8 @@ this.bh = rd;
         // mov用の慣性管理
         this.movInertia = true;
         this.movCurrentSpeed = 0; // 現在の実移動速度（加速していく値）
+        // 実行中の mov の resolve / reject（移動していなければ null）
+        this.movDeferred = null;
         if (name !== "Player" && ap) entitys.push(this);
     }
 update() {
@@ -91,47 +93,116 @@ remove() {
         this.y = Ny;
     }
 
-mov(x, y, inertia = true, speed = this.speed) {
-    this.nx = x;
-    this.ny = y;
-    this.movInertia = inertia;
-    this.movSpeed = speed;
-}
+    // 戻り値: Promise（移動中は pending / 到着で resolve / 次の mov 開始で reject）
+    mov(x, y, inertia = true, speed = this.speed) {
+        // 前の移動が未完了なら失敗(reject)させる
+        this.cancelMove();
 
-moveToTarget(speed = this.movSpeed ?? this.speed) {
-    // 目標に到達していたら何もしない
-    if (this.x === this.nx && this.y === this.ny) {
+        this.nx = x;
+        this.ny = y;
+        this.movInertia = inertia;
+        this.movSpeed = speed;
+
+        const promise = new Promise((resolve, reject) => {
+            this.movDeferred = { resolve, reject };
+        });
+        // 戻り値を使わない呼び出しで未処理エラーを出さない
+        promise.catch(() => {});
+        return promise;
+    }
+
+    // 配列の順に移動し、各移動の到着 Promise を配列で返す
+    move(list) {
+        let ready = Promise.resolve(); // 次の移動を始めていいタイミング
+
+        return list.map((step) => {
+            const arrived = ready.then(() => {
+                // {x, y} でも {xy: {x, y}} でもOK。未指定の軸は今の位置
+                const pos = step.xy ?? step;
+                let x = pos.x ?? this.x;
+                let y = pos.y ?? this.y;
+
+                // steps があれば ±その範囲でランダムにずらす
+                if (step.steps) {
+                    const range = step.steps.xy ?? step.steps;
+                    const rand = (r = 0) => (Math.random() * 2 - 1) * r;
+                    // 画面外に出ると消えるので画面内に収める
+                    x = Math.max(0, Math.min(canvas.w, x + rand(range.x)));
+                    y = Math.max(0, Math.min(canvas.h, y + rand(range.y)));
+                }
+
+                return this.mov(x, y, step.inertia ?? false, step.speed ?? 8);
+            });
+            // 到着後、次の移動まで待つ
+            ready = arrived.then(() => this.moveSleep(step.sleep ?? 60));
+
+            arrived.catch(() => {});
+            ready.catch(() => {});
+
+            return arrived;
+        });
+    }
+
+    // 指定フレーム後に resolve する（moveToTarget が呼ばれるたびに1進む）
+    moveSleep(frames) {
+        return new Promise(resolve => {
+            (this.sleeps ??= []).push({ left: frames, resolve });
+        });
+    }
+
+    tickSleep() {
+        if (!this.sleeps?.length) return;
+        this.sleeps = this.sleeps.filter(s => {
+            if (--s.left > 0) return true;
+            s.resolve();
+            return false;
+        });
+    }
+
+    cancelMove() {
+        this.movDeferred?.reject(new Error("move interrupted"));
+        this.movDeferred = null;
+    }
+
+    finishMove() {
         this.movCurrentSpeed = 0;
-        return;
+        this.movDeferred?.resolve();
+        this.movDeferred = null;
     }
 
-    const dx = this.nx - this.x;
-    const dy = this.ny - this.y;
-    const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
+    moveToTarget(speed = this.movSpeed ?? this.speed) {
+        this.tickSleep();
 
-    const accel = 0.15;
+        // 目標に到達済み（今の位置への mov もここで resolve）
+        if (this.x === this.nx && this.y === this.ny) {
+            this.finishMove();
+            return;
+        }
 
-    if (this.movInertia) {
-        this.movCurrentSpeed = Math.min(speed, this.movCurrentSpeed + accel);
-    } else {
-        this.movCurrentSpeed = speed;
+        const dx = this.nx - this.x;
+        const dy = this.ny - this.y;
+        const dist = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx);
+
+        const accel = 0.15;
+
+        if (this.movInertia) {
+            this.movCurrentSpeed = Math.min(speed, this.movCurrentSpeed + accel);
+        } else {
+            this.movCurrentSpeed = speed;
+        }
+
+        const moveSpeed = Math.min(this.movCurrentSpeed, dist);
+
+        this.x += Math.cos(angle) * moveSpeed;
+        this.y += Math.sin(angle) * moveSpeed;
+
+        if (Math.hypot(this.nx - this.x, this.ny - this.y) < 0.5) {
+            this.x = this.nx;
+            this.y = this.ny;
+            this.finishMove();
+        }
     }
-
-    const moveSpeed = Math.min(this.movCurrentSpeed, dist);
-
-    const nx = this.x + Math.cos(angle) * moveSpeed;
-    const ny = this.y + Math.sin(angle) * moveSpeed;
-
-    this.x = nx;
-    this.y = ny;
-
-    if (Math.hypot(this.nx - this.x, this.ny - this.y) < 0.5) {
-        this.x = this.nx;
-        this.y = this.ny;
-        this.movCurrentSpeed = 0;
-    }
-}
 
     draw(ctx, debug = false) {
         ctx.fillStyle = this.color;
@@ -201,6 +272,11 @@ this.hitboxRadius = this.bh*((canvas.w / 384)+(canvas.h / 448))*0.5
         this.color = this.invincible > 0 ? "White" : this.currentBaseColor;
         this.invincible -= 1;
         this.IsSlow();
+
+        // mov 実行中だけ自動移動する（普段はキー操作を邪魔しない）
+        // 移動していない間も待ち時間は進める
+        if (this.movDeferred) this.moveToTarget();
+        else this.tickSleep();
 
         // 60フレームごとにプレイヤーの入力状態をコンソールに出力する
 

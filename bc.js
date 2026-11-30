@@ -27,11 +27,19 @@ const TIMEisOP = 6;
 const OP_ALPHA = 0.4;
 const OP_SCALE = 2;
 
+// laser2 は独立した弾種(laser のエイリアスではない)。画像は laser.png を共用する
 const TYPE_ALIAS = {
     "クナイ": "kunai", "御札": "amulet", "グミ": "gummy", "ナイフ弾": "knife",
     "大弾": "big", "鱗弾": "scale", "米弾": "diamond",
     "陰陽玉": "onmyoutama", "陰陽弾": "onmyoutama", "onmyoudama": "onmyoutama",
     "laser2": "laser",
+};
+
+// 外縁を半透明にする弾
+//   start: 中心0〜外周1 のどこから外側を対象にするか
+//   alpha: 対象部分の透明度に掛ける倍率
+const EDGE_FADE = {
+    big2: { start: 0.7, alpha: 0.85 },
 };
 
 // ============================================================
@@ -45,6 +53,23 @@ const toCanvas = (img) => {
     return c;
 };
 
+/** canvas の中心から start より外側のピクセルの透明度を alpha 倍にする */
+const fadeEdge = (c, { start, alpha }) => {
+    const g = c.getContext("2d");
+    const data = g.getImageData(0, 0, c.width, c.height);
+    const cx = c.width / 2, cy = c.height / 2;
+    const r = Math.min(cx, cy) * start;
+    for (let y = 0; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+            if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) >= r) {
+                data.data[(y * c.width + x) * 4 + 3] *= alpha;
+            }
+        }
+    }
+    g.putImageData(data, 0, 0);
+    return c;
+};
+
 /**
  * key = `${type}-${color}` のキャッシュを(未ロードなら)ロード開始する。
  * パレット色 → pallets/ から直読み / それ以外 → グロー着色
@@ -55,15 +80,19 @@ function loadImg(type, color) {
     imgList.set(key, "loading");
 
     const file = TYPE_ALIAS[type] ?? type;
+    const store = (img) => {
+        const c = toCanvas(img);
+        imgList.set(key, EDGE_FADE[type] ? fadeEdge(c, EDGE_FADE[type]) : c);
+    };
+
+    const img = new Image();
     if (PALETTE_COLORS.has(color)) {
-        const img = new Image();
-        img.onload = () => imgList.set(key, toCanvas(img));
+        img.onload = () => store(img);
         img.src = `${asset}pallets/${color}${file}.png`;
     } else {
-        const img = new Image();
         img.onload = async () => {
             const colored = new Image();
-            colored.onload = () => imgList.set(key, toCanvas(colored));
+            colored.onload = () => store(colored);
             colored.src = await setColor(img, color);
         };
         img.src = `${asset}${file}.png`;
@@ -99,7 +128,7 @@ function preload(type, color) {
     if (type === "light") return; // light は画像不要(canvas APIのみ)。as:true の画像は loadLightAs で別途ロード
     if (ANIM_TYPES[type]) return loadAnimFrames(type);
     loadImg(type, color);
-    if (isLaserType(type)) loadImg("normal", color); // 発射地点の飾り用
+    if (type === "laser") loadImg("normal", color); // 発射地点の飾り用(laser2 は不要)
 }
 
 export function CC(type, colors) {
@@ -208,6 +237,9 @@ export function initPool(size = 5000) {
 /**
  * vsize: 見た目専用サイズ(当たり判定に無関係)
  * vangle: 見た目専用角度オフセット(進行方向に無関係)
+ *
+ * laser : 固定長(h=999)。speed = 発射までのフレーム数。動かない
+ * laser2: 可変長(h で指定)。speed = 移動速度。wait フレーム後から動く(初期値0=即起動)
  */
 export function bullet(opts = {}) {
     const p = { x: 0, y: 0, angle: 0, speed: 3, color: "white", w: 10, h: 10, type: "Circle",
@@ -250,6 +282,7 @@ export class Bullet {
         this.gglow = 1;
         this.cc = "white";
         this.as = false;
+        this.wait = 0;
         this.deleteFrame = Infinity;
         this.custom = [];
         this.rotate = [];
@@ -274,11 +307,13 @@ export class Bullet {
         gglow = 1,  // 加算合成('lighter')時の光の強さ倍率
         cc = "white", // light用: コアの色(パレット名 or "#rrggbb" / CSSの色文字列)
         as = false,   // light用: true なら assets/色名_light.png をコア画像にする
+        wait = 0,     // laser2用: 予告線のフレーム数(0=即起動)
     }) {
         this.def = def;
         this.gglow = gglow;
         this.cc = cc;
         this.as = as;
+        this.wait = wait;
         this.glow = glow;    // 光り方の強さ(オーラの大きさ・濃さ)の倍率
         this.sglow = sglow;  // 半径の揺らぎ幅の倍率
         this.oglow = oglow;  // 透明度の揺らぎ幅の倍率
@@ -286,7 +321,7 @@ export class Bullet {
         this.dglow = dglow;  // 加算合成が効く距離(オーラの届く範囲)の倍率
         this.x = x; this.y = y; this.angle = angle; this.speed = speed;
         this.w = size ? size : w;
-        this.h = isLaserType(type) ? 999 : (size ? size : h);
+        this.h = type === "laser" ? 999 : (size ? size : h); // laser2 は h が可変
         this.vsize = vsize;        // 見た目専用サイズ
         this.vangle = vangle;      // 見た目専用角度
         this.rd = rd;
@@ -334,6 +369,7 @@ export class Bullet {
     stype(t) {
         const wasLaser = isLaserType(this.type);
         const isLaser = isLaserType(t);
+        const wasFixedLaser = this.type === "laser";
 
         this.type = t;
         // fire/curse は色固定(setter と同じ挙動)
@@ -341,9 +377,9 @@ export class Bullet {
         this.imgKey = `${t}-${this.color}`;
         this.cachedImg = null;
 
-        // laser <-> 通常弾 で h の扱いが変わる
-        if (isLaser) this.h = 999;
-        else if (wasLaser) this.h = this.w;
+        // laser(固定長) <-> 他 で h の扱いが変わる。laser2 は h をそのまま使う
+        if (t === "laser") this.h = 999;
+        else if (wasFixedLaser) this.h = this.w;
 
         // 予告線の演出状態をリセット(laserに切り替えた時に最初から始める)
         if (isLaser && !wasLaser) {
@@ -409,8 +445,10 @@ export class Bullet {
             this.angle = last;
         }
 
-        // --- 移動(レーザーは動かない) ---
-        if (!isLaserType(this.type)) {
+        // --- 移動(laserは動かない。laser2は wait フレーム後から動く) ---
+        const frozen = this.type === "laser" ||
+            (this.type === "laser2" && this.timer < this.wait);
+        if (!frozen) {
             this.x += Math.cos(this.angle) * this.speed;
             this.y += Math.sin(this.angle) * this.speed;
         }
@@ -433,7 +471,15 @@ export class Bullet {
     shouldRemove() {
         if (this.timer >= this.deleteFrame) return true;
         if (this.noAuto) return false;
-        return this.x < -50 || this.x > canvas.w + 50 || this.y < -50 || this.y > canvas.h + 50;
+        const m = 50;
+        if (this.type === "laser2") {
+            // 根本と先端の両方が同じ側の画面外に出たときだけ消す
+            const ex = this.x + Math.cos(this.angle) * this.h;
+            const ey = this.y + Math.sin(this.angle) * this.h;
+            return (this.x < -m && ex < -m) || (this.x > canvas.w + m && ex > canvas.w + m) ||
+                   (this.y < -m && ey < -m) || (this.y > canvas.h + m && ey > canvas.h + m);
+        }
+        return this.x < -m || this.x > canvas.w + m || this.y < -m || this.y > canvas.h + m;
     }
 
     releaseToPool() {
@@ -635,9 +681,15 @@ export function drawLightAuras(list = bullets) {
         const coreD = (b.vsize ?? b.w) * opS;
         // glow: オーラの大きさ(倍率)  /  sglow: 半径の揺らぎ幅(倍率)
         // dglow: オーラの届く範囲(倍率)。オーラ同士が重なる=加算合成が効く距離が dglow 倍になる(濃さは変えない)
-        const d = coreD * LIGHT_AURA_SCALE * g * dg * (1 + LIGHT_WOBBLE_R * sg * wobble);
+        // glow が 1 未満のときは「コアぴったり(g=0)〜通常(g=1)」を滑らかにつなぐ
+        const auraScale = g >= 1
+            ? LIGHT_AURA_SCALE * g
+            : 1 + (LIGHT_AURA_SCALE - 1) * g;
+        const d = coreD * auraScale * dg * (1 + LIGHT_WOBBLE_R * sg * wobble);
         // glow: 濃さ(倍率)  /  oglow: 透明度の揺らぎ幅(倍率)
-        const a = (LIGHT_BASE_ALPHA * g - LIGHT_WOBBLE_A * og + LIGHT_WOBBLE_A * og * flick);
+        // glow が 1 未満のときは全体を比例して薄くする(揺らぎ幅を引き算して消えるのを防ぐ)
+        const a0 = LIGHT_BASE_ALPHA - LIGHT_WOBBLE_A * og + LIGHT_WOBBLE_A * og * flick;
+        const a = g >= 1 ? a0 + (g - 1) : a0 * g;
         // gglow: 重なったときの加算(明るさの足し算)の効き具合
         //   1      … 純粋な加算合成 'lighter'(従来どおり。重なるほど白飛び)
         //   0〜1   … 'screen'(重なっても飽和して白飛びしにくい)との混ぜ合わせ。0で完全にscreen
@@ -701,27 +753,37 @@ function drawLightCore(b, w, alpha) {
 const LASER_CAP_PX = 32;          // laser.png の先端/根本の尖り領域(px)
 const LASER_GROW_FRAMES = 12;     // 予告→本体に切り替わるまでの太さ拡大フレーム数
 
-// laser2 は laser のエイリアス(どちらも9-slice方式)
+// laser / laser2 はどちらも9-slice方式で描画する
+//   laser : 固定長(h=999)、動かない。speed = 発射までのフレーム数
+//   laser2: 可変長(h)、angle 方向に speed で移動。wait = 予告フレーム数(0=即起動)
 function isLaserType(type) {
     return type === "laser" || type === "laser2";
 }
 
+/** 予告線が終わって本体の当たり判定が始まるフレーム */
+function laserFireFrame(b) {
+    return b.type === "laser2" ? b.wait : b.speed;
+}
+
 /**
  * レーザー描画:
- *  timer <  speed-12 : 予告線(laserwait)。徐々に濃く・グレーに
- *  timer >= speed-12 : 本体(9-slice) + 発射地点にnormal弾を重ねる
- * ※ レーザーの speed は「発射までのフレーム数」として使われる
+ *  laser : timer <  speed-12 で予告線、以降は本体
+ *  laser2: timer <  wait で予告線、wait から12フレームかけて太くなる(wait=0なら出現直後から)
+ *  本体は 9-slice + 発射地点にnormal弾を重ねる
  */
 function drawLaser(b) {
     const baseW = b.vsize ?? b.w;
-    const baseH = b.vsize ?? b.h;
-    const fireAt = b.speed - LASER_GROW_FRAMES;
+    const baseH = b.type === "laser2" ? b.h : (b.vsize ?? b.h);
+    const fireAt = b.type === "laser2" ? b.wait : laserFireFrame(b) - LASER_GROW_FRAMES;
 
     if (b.timer >= fireAt) {
         const t = Math.min(Math.max((b.timer - fireAt) / LASER_GROW_FRAMES, 0), 1);
         const w = 1 + (baseW - 1) * t;
         drawSprite(b.imgKey, b.x, b.y, w, baseH, b.angle, 1, { slice: true });
-        drawSprite(`normal-${b.color}`, b.x, b.y, b.w, b.w, b.angle, 1, { vangle: b.vangle });
+        // 根本の飾り(normal弾)は laser のみ。laser2 はレーザー画像だけ
+        if (b.type !== "laser2") {
+            drawSprite(`normal-${b.color}`, b.x, b.y, b.w, b.w, b.angle, 1, { vangle: b.vangle });
+        }
     } else {
         // 予告線
         b.waitAlpha = Math.min((b.waitAlpha ?? 0) + 0.05, 1);
@@ -735,7 +797,7 @@ function drawLaser(b) {
 
 /** レーザーの当たり判定(根本から angle 方向へ h の線分 + 太さ) */
 function hitTestLaser(b, px, py, hitboxRadius) {
-    if (b.timer < b.speed) return false; // ← 元コードの typo(speeed)を修正
+    if (b.timer < laserFireFrame(b)) return false;
     const dirX = Math.cos(b.angle);
     const dirY = Math.sin(b.angle);
     const t = Math.max(0, Math.min(b.h, (px - b.x) * dirX + (py - b.y) * dirY));

@@ -1033,7 +1033,7 @@ export function formula(fn, {
 export function time(n=Infinity,v=stat.pfr,init=1) {
     return Math.floor(v) % Math.floor(n) === 0 || v === init || n === 0
 }
-export function setup(a) { 
+export function setup(a,b=3) { 
 prReset(4630)
   a.prop.bool2 = false;
   a.prop.s = 0;
@@ -1046,14 +1046,14 @@ a.cs = {a:0,b:0,c:0,d:0,e:0,f:0}
   a.prop.c = 0;
   a.prop.a2 = 0;
   const count = 100;
-  const arr = Array(10000).fill(0).map((e, i) => e = i * 15);
+  const arr = Array(1000000).fill(0).map((e, i) => e = i * 15);
   const alphabet = [..."abcdefghijklmnopqrstuvwxyz"];
   const s = { spread: arr, name: alphabet.splice(0, arr.length) };
   a.seeds = Seed.multi(
       arr,
       true);
   a.prop.y = Half.y;
-  gi(1);
+  gi(2.25,[],120,b);
 }
 export function look(b, x, y) {
     const dx = x - b.x;
@@ -1330,4 +1330,24 @@ export function pr(...args) {
     }
     const [a = -90, b = 90] = args.slice(i);
     return pf(x, y) + dtr(prSeed.random(a, b));
+}
+export function memory(self, tx, ty, mul = 1) {
+  const dx = tx - self.x
+  const dy = ty - self.y
+  const distance = Math.hypot(dx, dy)
+
+  if (distance < 2) {
+    self.speed = 0
+    return
+  }
+
+  self.angle = Math.atan2(dy, dx)
+  self.speed = Math.min(distance * 0.05, 15) * mul
+}
+export function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
 }
