@@ -6,6 +6,12 @@ let fy = 0
 const MX = 384
 const MY = 448
 const pools = 4500
+
+const isMobile = navigator.userAgentData?.mobile
+    ?? /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent);
+// Windows（スマホ以外）だけバーチャルcanvasをやめる
+const useVirtual = isMobile || !/Windows/i.test(navigator.userAgent);
+
 // グローバル変数を最上部で明示的に定義
 window.keyboardState = window.keyboardState || {};
 window.Allkeys = window.Allkeys || {};
@@ -98,28 +104,35 @@ if (globalThis._waitTasks) globalThis._waitTasks.clear();
     canvas.w = VIRTUAL_WIDTH;
     canvas.h = VIRTUAL_HEIGHT;
 
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
+    if (useVirtual) {
+        // スマホなど：画面に合わせて拡大縮小する
+        const screenWidth = window.innerWidth;
+        const screenHeight = window.innerHeight;
 
-    let displayWidth = screenWidth;
-    let displayHeight = screenHeight;
+        let displayWidth = screenWidth;
+        let displayHeight = screenHeight;
 
-    if (screenWidth / screenHeight > VIRTUAL_WIDTH / VIRTUAL_HEIGHT) {
-        displayWidth = screenHeight * (VIRTUAL_WIDTH / VIRTUAL_HEIGHT);
+        if (screenWidth / screenHeight > VIRTUAL_WIDTH / VIRTUAL_HEIGHT) {
+            displayWidth = screenHeight * (VIRTUAL_WIDTH / VIRTUAL_HEIGHT);
+        } else {
+            displayHeight = screenWidth * (VIRTUAL_HEIGHT / VIRTUAL_WIDTH);
+        }
+
+        canvas.style.width = displayWidth + 'px';
+        canvas.style.height = displayHeight + 'px';
+
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = displayWidth * dpr;
+        canvas.height = displayHeight * dpr;
+
+        ctx.scale(canvas.width / VIRTUAL_WIDTH, canvas.height / VIRTUAL_HEIGHT);
     } else {
-        displayHeight = screenWidth * (VIRTUAL_HEIGHT / VIRTUAL_WIDTH);
+        // Windows：等倍（拡大も ctx.scale もしない）
+        canvas.width = VIRTUAL_WIDTH;
+        canvas.height = VIRTUAL_HEIGHT;
+        canvas.style.width = VIRTUAL_WIDTH + 'px';
+        canvas.style.height = VIRTUAL_HEIGHT + 'px';
     }
-
-    canvas.style.width = displayWidth + 'px';
-    canvas.style.height = displayHeight + 'px';
-
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = VIRTUAL_WIDTH * (displayWidth / VIRTUAL_WIDTH) * dpr;
-    canvas.height = VIRTUAL_HEIGHT * (displayHeight / VIRTUAL_HEIGHT) * dpr;
-
-    const scaleX = canvas.width / VIRTUAL_WIDTH;
-    const scaleY = canvas.height / VIRTUAL_HEIGHT;
-    ctx.scale(scaleX, scaleY);
 
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
