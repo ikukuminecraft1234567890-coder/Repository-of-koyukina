@@ -7,10 +7,7 @@ const MX = 384
 const MY = 448
 const pools = 4500
 
-const isMobile = navigator.userAgentData?.mobile
-    ?? /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent);
-// Windows（スマホ以外）だけバーチャルcanvasをやめる
-const useVirtual = isMobile || !/Windows/i.test(navigator.userAgent);
+const BUTTON_SPACE = 80 // canvasの下の「戻る」「リトライ」ボタン用の高さ(px)
 
 // グローバル変数を最上部で明示的に定義
 window.keyboardState = window.keyboardState || {};
@@ -104,35 +101,34 @@ if (globalThis._waitTasks) globalThis._waitTasks.clear();
     canvas.w = VIRTUAL_WIDTH;
     canvas.h = VIRTUAL_HEIGHT;
 
-    if (useVirtual) {
-        // スマホなど：画面に合わせて拡大縮小する
-        const screenWidth = window.innerWidth;
-        const screenHeight = window.innerHeight;
+    // 余白をなくして、はみ出しを防ぐ
+    document.body.style.margin = "0";
+    canvas.style.verticalAlign = "top";
 
-        let displayWidth = screenWidth;
-        let displayHeight = screenHeight;
+    document.body.style.padding = "0";
 
-        if (screenWidth / screenHeight > VIRTUAL_WIDTH / VIRTUAL_HEIGHT) {
-            displayWidth = screenHeight * (VIRTUAL_WIDTH / VIRTUAL_HEIGHT);
-        } else {
-            displayHeight = screenWidth * (VIRTUAL_HEIGHT / VIRTUAL_WIDTH);
-        }
+    // CSSの枠線と内側余白の分（style.width には含まれないので引いておく）
+    canvas.style.boxSizing = "content-box";
+    const cs = getComputedStyle(canvas);
+    const px = (v) => parseFloat(v) || 0;
+    const frameX = px(cs.borderLeftWidth) + px(cs.borderRightWidth) + px(cs.paddingLeft) + px(cs.paddingRight);
+    const frameY = px(cs.borderTopWidth) + px(cs.borderBottomWidth) + px(cs.paddingTop) + px(cs.paddingBottom);
 
-        canvas.style.width = displayWidth + 'px';
-        canvas.style.height = displayHeight + 'px';
+    // 枠線とボタンの分を引いた範囲に、縦横比を保って収める
+    const screenWidth = document.documentElement.clientWidth - frameX;
+    const screenHeight = document.documentElement.clientHeight - BUTTON_SPACE - frameY;
+    const scale = Math.min(screenWidth / VIRTUAL_WIDTH, screenHeight / VIRTUAL_HEIGHT);
+    const displayWidth = Math.floor(VIRTUAL_WIDTH * scale);
+    const displayHeight = Math.floor(VIRTUAL_HEIGHT * scale);
 
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = displayWidth * dpr;
-        canvas.height = displayHeight * dpr;
+    canvas.style.width = displayWidth + 'px';
+    canvas.style.height = displayHeight + 'px';
 
-        ctx.scale(canvas.width / VIRTUAL_WIDTH, canvas.height / VIRTUAL_HEIGHT);
-    } else {
-        // Windows：等倍（拡大も ctx.scale もしない）
-        canvas.width = VIRTUAL_WIDTH;
-        canvas.height = VIRTUAL_HEIGHT;
-        canvas.style.width = VIRTUAL_WIDTH + 'px';
-        canvas.style.height = VIRTUAL_HEIGHT + 'px';
-    }
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = displayWidth * dpr;
+    canvas.height = displayHeight * dpr;
+
+    ctx.scale(canvas.width / VIRTUAL_WIDTH, canvas.height / VIRTUAL_HEIGHT);
 
     ctx.imageSmoothingEnabled = false;
     ctx.imageSmoothingQuality = "low";
