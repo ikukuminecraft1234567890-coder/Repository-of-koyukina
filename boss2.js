@@ -652,3 +652,307 @@ this.scolor("white")
   imgAlpha: 0.95,
 }
 functions.push(spell9)
+const spell10 = {
+name:"翡翠の紙人形",
+  dif: "n",
+  seeds: [],
+  prop: { s: 0, a: 0, rng: { s: 999 }, bool: false, x: 0, y: 0, step: 0, shrink: 0, speed: 0 },
+  arr: [],
+  init() { setup(this,1) },
+  time: 60,
+  hp:3000,
+  run() {
+    const seeds = this.seeds
+if(time())this.prop.a=32
+if (time(960)) {
+this.prop.a+=1
+const size = this.prop.a
+for (let i = 0;i<200;i++)wait(() => {bullet({
+    angle: dtr(-90+random(-45,45)),
+    x: random(0,canvas.w),
+    y: canvas.h,
+    size:24,
+    type: "scale",
+    color: "green",
+    speed: 1.5,
+    rd: 0.65,
+fnlist:[{f:0,loop:true,fn:function() {
+    if (this.y<=12){
+        const s = reverse(this)
+if(s)this.angle=dtr(90)
+if (s)this.speed=2
+    }
+ }}]
+});
+},i*1.4)
+}},
+  img: "./cloud.png",
+  mask: "./water.png",
+  maskAlpha: 0.6,
+  maskSpeed: 4.15,
+  imgSpeed: 1,
+  imgAlpha: 0.95,
+}
+functions.push(spell10)
+//マトリョシカ > 64 〜16まで下がっていくが数が増える
+const spell11 = {
+name:"時符｢スカーレット鉄の輪｣",
+  dif: "n",
+  seeds: [],
+  prop: { s: 0, a: 0, rng: { s: 999 }, bool: false, x: 0, y: 0, step: 0, shrink: 0, speed: 0 },
+  arr: [],
+  init() { setup(this,1) },
+  time: 60,
+  hp:3000,
+  run() {
+    const seeds = this.seeds
+if(time())this.prop.a=32
+const amount=30
+const mul = 60;
+const b = 240**2;
+if (time(amount*mul+b)) {
+this.prop.a+=1
+const size = this.prop.a
+for (let i = 0; i < amount*300; i++) wait(()=>{bullet({
+  angle: dtr(90),
+  x: entity.x,
+  y: entity.y,
+  size: 96,
+  type: "big2", // 玉の type 名に合わせて変更
+  color: "red",
+  speed: 2,
+rd:0.75,
+  fnlist: [{
+    f: 0,
+    loop: true,
+    fn: function () {
+      let tp = false
+      if (this.x > canvas.w) { this.x = 0; tp = true }
+      else if (this.x < 0) { this.x = canvas.w; tp = true }
+      if (this.y > canvas.h) { this.y = 0; tp = true }
+      else if (this.y < 0) { this.y = canvas.h; tp = true }
+      if (tp) smoothSet(this,this.angle+dtr(random(-45, 45)),60)
+    }
+  }],
+deleteFrame:amount*mul,
+})
+},i*mul)}
+    
+},
+  img: "./cloud.png",
+  mask: "./water.png",
+  maskAlpha: 0.6,
+  maskSpeed: 4.15,
+  imgSpeed: 1,
+  imgAlpha: 0.95,
+}
+functions.push(spell11)
+//三角から弾源big＞±45のdiamond
+//ロイフレみたいにlength広がりながら出る三角、星、4角、全方位が切り替わるやつ
+//全方位＞特定のレーザーかなんかに触れたやつは角度が-180〜0に変わる
+//玉 > みぎにいったらひだり、ひたりにいったらみぎ、上に行ったら下、下に行ったら上に行く。全方位。テレポートの度に角度が変わる
+
+//x:0,canvas.wから-45〜45のブレ着いたやつが出る。スムーズ使う。スムーズSet(pr)初期90のがいいかも
+const spell12 = {
+name:"河童｢胡瓜祭｣",
+  dif: "h",
+  seeds: [],
+  prop: { s: 0, a: 0, rng: { s: 999 }, bool: false, x: 0, y: 0, step: 0, shrink: 0, speed: 0 },
+  arr: [],
+  init() { setup(this,1) },
+  time: 60,
+  hp:3000,
+  run() {
+    const seeds = this.seeds
+const targetF = 360;
+const amount = targetF/2;
+const tempo=2;
+const b = 120
+if (time(targetF+b)) {
+for (let i = 0;i<amount;i++) wait(() => {
+for (const x of [10,canvas.w-10]){
+bullet({
+  angle: dtr(90),
+  x: x,
+  y: entity.y,
+  size: 32,
+  type: "big", // 玉の type 名に合わせて変更
+  color: "green",
+  speed: 2,
+rd:0.75,
+  fnlist: [{
+    f: 30,
+    fn: function () {
+        smoothSet(this,pr(this.x,this.y),60)
+//smooth(this,random(-0.25,0.25),90,"speed")
+smooth(this,random(-0.5,0.5),90)
+    }
+  }],
+})
+bullet({
+  angle: dtr(90+180),
+  x: x,
+  y: entity.y,
+  size: 48,
+  type: "kunai", // 玉の type 名に合わせて変更
+  color: "green",
+  speed: 0.7,
+rd:0.75,
+  fnlist: [{
+    f: 30,
+    fn: function () {
+        smoothSet(this,pr(this.x,this.y)+dtr(180),60)
+//smooth(this,random(-0.25,0.25),90,"speed")
+smooth(this,random(-0.5,0.5),90)
+    }
+  }],
+})
+}
+},i*tempo)
+    
+}
+      if (time(240)){
+          const count = 36
+const step = 360 / count
+this.bool = !this.bool
+const shift = this.bool ? 0 : step / 2   // 2発目は半ステップずらして隙間を埋める
+
+arc((ev) => {
+    bullet({
+        angle: dtr(ev.deg),   // 内向きで出現 → 180°回って外向きに
+        x: ev.x,
+        y: ev.y,
+        size: 24,
+        type: "normal",
+        color: "blue",
+        speed: 0,
+        rd: 0.65,
+fnlist:[{f:0,fn:function(){smooth(this,2,120,"speed")}},{f:180,fn:function(){smooth(this,-1,60,"speed")}}]
+    })
+
+}, { x: entity.x, y: entity.y-30, count, length: 0, startDeg: shift })
+      }
+  },
+  img: "./cloud.png",
+  mask: "./water.png",
+  maskAlpha: 0.6,
+  maskSpeed: 4.15,
+  imgSpeed: 1,
+  imgAlpha: 0.95,
+}
+functions.push(spell12)
+//3回全方位をだす、lengthを少しづつあげる。 > もしかしたら速度差をつけなくても自然に高さのある気合いになるのでは
+const spell13 = {
+name:"闇符｢ナイトワールド｣",
+  dif: "l",
+  seeds: [],
+  prop: { s: 0, a: 0, rng: { s: 999 }, bool: false, x: 0, y: 0, step: 0, shrink: 0, speed: 0 },
+  arr: [],
+  init() { setup(this,1) },
+  time: 60,
+  hp:3000,
+  run() {
+    const seeds = this.seeds
+const targetF = 240;
+const amount = 9
+const tempo=30;
+const b = 120
+if (time(targetF+b)) {
+for (let i = 0;i<amount;i++) wait(() => {
+if (i===amount-1) wait(()=>{for (let i = 0;i<6;i++) {
+    this.prop.bool=!this.prop.bool
+const xp = this.prop.bool?30:-30
+    bullet({
+        angle:pf(entity.x+xp,entity.y+30),
+        x: entity.x+xp,
+        y: entity.y+30,
+        size: 40,
+        type: "knife",
+        color:"blue",
+        speed:0,
+        rd: 0.65,
+        fnlist: [
+            {
+                f: 120+i*30,
+                loop: true,
+                fn: function() {
+this.speed=3
+if(this.timer===120+i*30+1)this.angle=pf(this.x,this.y)
+const a = reverse(this)
+if (a) {
+arc((ev) => {
+bullet({
+    angle: dtr(ev.deg),
+    x: ev.x,
+    y: ev.y,
+    size: 16,
+    type: "normal",
+    color: "green",
+    speed: 0.25,
+    rd: 0.65,
+});
+},{x:this.x,y:this.y,count:8,length:0})
+this.deleteFrame=0
+                }
+            }}
+        ]
+    });
+}},240)
+ if (time(30)&&i<=amount-2){
+const base = dtr(90);
+const target = pf(entity.x, entity.y);
+
+// 真下から自機方向へ80%寄せる
+const diff = Math.atan2(
+    Math.sin(target - base),
+    Math.cos(target - base)
+);
+
+const aim = base + diff * 0.8;
+this.bool=!this.bool
+const color = this.bool? "yellow": "aqua"
+const buret =  this.bool
+for (let i= 0;i<4;i++)way((ev) => {
+const bure =  buret?dtr(ev.i*3):dtr(-ev.i*3)
+const speed = i===3?3:4+i*0.5
+    bullet({
+        angle:dtr(ev.deg),
+        x: ev.x,
+        y: ev.y,
+        size: 24,
+        type: "big",
+        color,
+        speed,
+        rd: 0.65,
+        fnlist: [
+            {
+                f: 0,
+                loop: false,
+                fn: function() {
+smooth(this, -2, 60, "speed");
+smooth(this,bure,60)
+                }
+            }
+        ]
+    });
+}, {
+    x: entity.x,
+    y: entity.y - 30,
+    count: 7,
+    ex: true,
+    spreadDeg: 90,
+    length: 30,
+    angle: aim,
+s:true
+});
+  }},i*tempo)}},
+  img: "./cloud.png",
+  mask: "./water.png",
+  maskAlpha: 0.6,
+  maskSpeed: 4.15,
+  imgSpeed: 1,
+  imgAlpha: 0.95,
+}
+functions.push(spell13)
+//しょうかんx=player.xにして角度のズレ使えばよくね？
+//ルビどれみたいにbig2のredをprでバラマキ>停止中に全方位4つ出す>を抜けさせるやつありじゃね？
